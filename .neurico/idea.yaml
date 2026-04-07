@@ -1,0 +1,30 @@
+idea:
+  title: Montonicity Bias
+  domain: nlp
+  hypothesis: 'Large language models exhibit a monotonicity bias: when given a list
+    of instructions, they tend to follow them in order, even if later instructions
+    depend on earlier ones already having been completed.
+
+    '
+  background:
+    description: 'I''ve noticed that if you give an LLM a list of instructions:
+
+      INSTRUCTION 1
+
+      INSTRUCTION 2
+
+      ...
+
+      it tends to try to follow them in order, even if instruction j relies in on
+      instruction i already having been followed where i < j.
+
+      '
+  metadata:
+    author: Ari Holtzman
+    source: IdeaHub
+    source_url: https://hypogenic.ai/ideahub/idea/1CoZIwMuZPRyh8JBlwRK
+    idea_id: montonicity_bias_20260407_012834_3683866d
+    created_at: '2026-04-07T01:28:34.969305'
+    status: submitted
+    github_repo_name: monotonicity-bias-nlp-claude
+    github_repo_url: https://github.com/Hypogenic-AI/monotonicity-bias-nlp-claude

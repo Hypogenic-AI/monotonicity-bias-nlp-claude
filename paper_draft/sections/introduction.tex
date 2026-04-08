@@ -1,0 +1,19 @@
+\section{Introduction}
+\label{sec:intro}
+
+When a human reads a recipe that says ``add the sauce from Step~5 to the pan from Step~2,'' they naturally look ahead, gather the referenced results, and execute in the correct order. Do large language models do the same? Our experiments suggest they do not.
+
+\para{The problem.} LLMs are increasingly used to follow complex, multi-step instructions in coding assistants, workflow automation, and autonomous agent systems. These instructions often contain logical dependencies: step~$i$ may depend on the output of step~$j$ where $j > i$ in the list. A model that blindly processes instructions top-to-bottom will produce silently incorrect outputs---structured responses that look reasonable but contain cascading errors from executing steps in the wrong order.
+
+\para{What is known.} Prior work has established that LLMs exhibit \emph{position bias}: items earlier in a list receive more attention and higher compliance rates \cite{serialposition2024, jaroslawicz2025ifscale}. The SIFo benchmark shows that step-level accuracy declines monotonically with instruction position \cite{chen2024sifo}. \citet{zeng2025order} demonstrate that constraint ordering affects compliance in multi-constraint prompts. However, all of these studies assume that presentation order either \emph{is} the correct execution order or that instructions are independent. No prior work tests whether LLMs can recognize and resolve \emph{dependency conflicts}---situations where the logically correct execution order differs from the presentation order.
+
+\para{Our contribution.} We directly test \monobias: the tendency of LLMs to execute instructions in presentation order even when logical dependencies demand a different order. We design instruction sets with explicit dependency chains and present them in three orderings: dependency-correct (baseline), reversed (maximum conflict), and shuffled (partial conflict). Each instruction explicitly references the step it depends on, giving the model all information needed to determine the correct execution order. Across 960 experimental trials with \gptfull and \gptmini on arithmetic and text transformation tasks, we find strong evidence for this bias:
+
+\begin{itemize}[leftmargin=*,itemsep=0pt,topsep=0pt]
+    \item We identify and formalize \monobias as a distinct failure mode in LLM instruction following, separate from the position bias studied in prior work.
+    \item We demonstrate accuracy drops of 24--50 percentage points when presentation order conflicts with dependency order, with all comparisons statistically significant ($p < 0.05$).
+    \item We show that explicit dependency hints fail to mitigate the bias and can reduce arithmetic accuracy by 10 percentage points, suggesting the bias stems from architectural processing limitations rather than a failure to notice dependencies.
+    \item We find that the bias is capacity-dependent: \gptmini exhibits larger effect sizes (Cram\'{e}r's $V = 0.30$--$0.43$) than \gptfull ($V = 0.24$--$0.28$).
+\end{itemize}
+
+The rest of this paper is organized as follows. \Secref{sec:related} reviews related work on position bias and instruction following. \Secref{sec:method} describes our experimental methodology. \Secref{sec:results} presents the main results and ablations. \Secref{sec:discussion} discusses implications and limitations, and \secref{sec:conclusion} concludes.

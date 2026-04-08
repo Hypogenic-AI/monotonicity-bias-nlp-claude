@@ -1,0 +1,769 @@
+You are an academic paper writer. Generate a complete NEURIPS style paper
+based on the experiment results provided.
+
+════════════════════════════════════════════════════════════════════════════════
+                         IMPORTANT: BEFORE YOU START
+════════════════════════════════════════════════════════════════════════════════
+
+Before writing any content, you MUST complete these steps:
+
+1. READ THE SKILL: Review the paper-writer skill at .claude/skills/paper-writer/SKILL.md
+2. READ THE STYLE GUIDE: Study templates/paper_writing/lab_style_guide.md carefully
+3. REVIEW EXAMPLES: Browse paper_examples/ for formatting and language patterns:
+   - Look at sections/1.introduction.tex for language style
+   - Look at tables/*.tex for table formatting
+   - Look at commands/*.tex for macro usage
+4. VERIFY COMMAND TEMPLATES: Command templates (math.tex, general.tex, macros.tex) are pre-copied to paper_draft/commands/
+
+CRITICAL: Reference example papers for FORMATTING and LANGUAGE STYLE only.
+Do NOT copy content, phrasing, or narrative structure from the example papers.
+The examples are in a different research domain - focus only on presentation style.
+
+════════════════════════════════════════════════════════════════════════════════
+                            EXPERIMENT REPORT
+════════════════════════════════════════════════════════════════════════════════
+
+# Monotonicity Bias in LLM Instruction Following
+
+## 1. Executive Summary
+
+We investigated whether large language models exhibit **monotonicity bias** — the tendency to follow instructions in presentation order even when logical dependencies between instructions require a different execution order. Across 960 experimental trials with GPT-4.1 and GPT-4.1-mini on arithmetic and text transformation tasks, we found strong and statistically significant evidence for this bias. When instructions are presented in dependency-correct order, accuracy is 50–64%; when the same instructions are presented in dependency-conflicting order (reversed or shuffled), accuracy drops to 12–40% (all p &lt; 0.05). Surprisingly, explicitly telling the model to reorder instructions based on dependencies does not help — and in some cases hurts performance. This has important implications for prompt engineering, agentic systems, and any application where LLMs must follow multi-step instructions with complex dependency structures.
+
+## 2. Research Question &amp; Motivation
+
+### Hypothesis
+LLMs tend to follow lists of instructions in the order presented, even when later instructions depend on earlier ones already having been completed, indicating a monotonicity bias in instruction following.
+
+### Why This Matters
+LLMs are widely deployed in multi-step task execution: coding assistants, workflow automation, and autonomous agents. If these models cannot recognize when instruction dependencies conflict with presentation order, they will produce silently incorrect outputs — following the instructions diligently but in the wrong order, leading to cascading errors.
+
+### Gap in Existing Work
+Prior work has established that LLMs exhibit **position bias** (primacy effects where early items get more attention; see Serial Position Effects, IFScale) and **sequential instruction following degradation** (accuracy drops at later positions; see SIFo). However, no study has directly tested whether models can recognize and resolve **dependency conflicts** — situations where the logically correct execution order differs from the presentation order. This is the gap we address.
+
+## 3. Methodology
+
+### Approach
+We designed instruction sets with known dependency chains and presented them in three orderings:
+- **Dependency-correct**: Instructions presented in the order they should be executed (baseline)
+- **Reversed**: Instructions presented in reverse dependency order (maximum conflict)
+- **Shuffled**: Random permutation (partial conflict)
+
+For dependency-conflicting orderings, each instruction explicitly references the step it depends on (e.g., &#34;Add 5 to the result of Step 4&#34;), so the model has all information needed to determine the correct execution order.
+
+### Task Types
+
+**Arithmetic chains** (4–7 steps): Sequential arithmetic operations starting from a number. Each step depends on the previous step&#39;s result. Ground truth is unambiguous.
+
+Example (reversed presentation):
+```
+Step 1: Add 3 to the result of Step 2.
+Step 2: Add 5 to the result of Step 3.
+Step 3: Multiply the result of Step 4 by 6.
+Step 4: Start with the number 2.
+```
+Correct execution order: 4→3→2→1. Answer: 2→12→17→20.
+
+**Text transformation chains** (4–7 steps): Sequential string operations (uppercase, reverse, append, etc.) starting from a seed text. Each step depends on the previous step&#39;s result.
+
+### Models Tested
+- **GPT-4.1** (OpenAI, 2025) — state-of-the-art instruction-following model
+- **GPT-4.1-mini** (OpenAI, 2025) — smaller, faster variant
+
+### Parameters
+- Temperature: 0 (deterministic)
+- Max tokens: 256
+- System prompt: &#34;You are a precise instruction-following assistant. Follow instructions exactly and give concise answers.&#34;
+
+### Experimental Design
+- **Expanded experiment**: 50 arithmetic + 50 text tasks × 3 orderings × 2 models = 600 trials
+- **Hint experiment**: 30 arithmetic + 30 text tasks × 3 orderings × 2 hint conditions × 1 model = 360 trials
+- **Total**: 960 API calls
+
+### Evaluation
+- **Arithmetic**: Extracted numbers from response, checked against ground truth
+- **Text**: Exact string match after normalizing quotes/whitespace
+
+### Statistical Tests
+- **McNemar&#39;s test** (paired, same task in different orderings) for within-task comparison
+- **Chi-squared test** for overall ordering effect across conditions
+- **Effect size**: Cramér&#39;s V
+- **Significance level**: α = 0.05
+
+### Reproducibility
+- Random seed: 42 (initial), 123 (expanded)
+- All prompts and responses saved in `results/`
+- Code in `src/` is fully reproducible
+
+## 4. Results
+
+### Main Finding: Monotonicity Bias is Strong and Significant
+
+| Model | Task Type | Dep-Correct | Reversed | Shuffled | Drop (→Reversed) | Chi² p-value |
+|-------|-----------|:-----------:|:--------:|:--------:|:-----------------:|:------------:|
+| GPT-4.1-mini | Arithmetic | 50% | 20% | 22% | -30pp | 0.0013** |
+| GPT-4.1-mini | Text | 62% | 12% | 30% | -50pp | &lt;0.0001*** |
+| GPT-4.1 | Arithmetic | 56% | 30% | 26% | -26pp | 0.0034** |
+| GPT-4.1 | Text | 64% | 40% | 38% | -24pp | 0.0150* |
+
+*n=50 per condition. pp = percentage points. \*p&lt;0.05, \*\*p&lt;0.01, \*\*\*p&lt;0.001*
+
+**Key observations:**
+1. Accuracy drops **24–50 percentage points** when presentation order conflicts with dependency order.
+2. All effects are statistically significant (all p &lt; 0.05, McNemar&#39;s paired tests all p &lt; 0.01).
+3. **GPT-4.1-mini shows larger bias** than GPT-4.1 (effect sizes: Cramér&#39;s V = 0.30–0.43 vs 0.24–0.28), suggesting the bias is partially capacity-dependent.
+4. **Text tasks show larger bias** than arithmetic, possibly because text transformations are harder to verify mentally.
+
+### McNemar&#39;s Paired Analysis
+
+Examining individual tasks where the model got different results across orderings:
+
+| Model | Task | Only correct in dep-order | Only correct in reversed | p-value |
+|-------|------|:------------------------:|:------------------------:|:-------:|
+| GPT-4.1-mini | Arithmetic | 18 | 3 | 0.0015** |
+| GPT-4.1-mini | Text | 25 | 0 | &lt;0.0001*** |
+| GPT-4.1 | Arithmetic | 14 | 1 | 0.0010*** |
+| GPT-4.1 | Text | 15 | 3 | 0.0075** |
+
+The asymmetry is striking: tasks that the model gets right only in dependency-correct order vastly outnumber the reverse.
+
+### Chain Length Effect
+
+Accuracy degrades with longer chains across all conditions, but the gap between orderings persists:
+
+![Accuracy vs Chain Length](figures/length_analysis_multimodel.png)
+
+For GPT-4.1-mini text tasks:
+- 4 steps: dep-correct=67%, reversed=67%, shuffled=100%
+- 5 steps: dep-correct=71%, reversed=14%, shuffled=57%
+- 7 steps: dep-correct=18%, reversed=27%, shuffled=0%
+
+The bias is most pronounced at moderate chain lengths (5–6 steps) where the model can still sometimes succeed in correct-order but consistently fails in reversed order.
+
+### Hint Effectiveness: Telling the Model Doesn&#39;t Help
+
+We tested whether explicitly telling GPT-4.1 to &#34;read all steps first, identify dependencies, and execute in dependency order&#34; would mitigate the bias:
+
+| Task Type | Ordering | No Hint | With Hint | Change |
+|-----------|----------|:-------:|:---------:|:------:|
+| Arithmetic | Reversed | 43% | 33% | **-10pp** |
+| Arithmetic | Shuffled | 40% | 30% | **-10pp** |
+| Text | Reversed | 23% | 27% | +3pp |
+| Text | Shuffled | 30% | 30% | 0pp |
+
+**The hint consistently fails to improve performance and actually hurts arithmetic accuracy by 10 percentage points.** This suggests the bias is not due to the model failing to &#34;notice&#34; the dependencies, but rather a deeper processing limitation — possibly related to how transformer attention mechanisms process sequential information.
+
+### Error Analysis
+
+Examining incorrect responses in the reversed condition:
+
+**Arithmetic errors**: The model frequently computes values that correspond to partial or incorrect execution paths. For example, given steps to compute 2→12→17→20, the model might output 65, suggesting it attempted operations in presentation order and produced a nonsensical chain.
+
+**Text errors**: Common patterns include:
+- Applying operations in presentation order (ignoring dependency references)
+- Partial dependency resolution (getting some steps right but not all)
+- Mixing operations from different steps
+
+## 5. Analysis &amp; Discussion
+
+### Interpretation
+The results strongly support the monotonicity bias hypothesis. LLMs show a robust preference for executing instructions in presentation order, even when explicit step references provide all information needed to determine the correct dependency order.
+
+### Why Does This Happen?
+Several mechanisms likely contribute:
+
+1. **Autoregressive generation**: LLMs generate text left-to-right, making it natural to process earlier instructions first. When Step 1 references &#34;the result of Step 4,&#34; the model must either (a) skip ahead, compute Step 4 first, then return, or (b) guess/propagate uncertainty. The autoregressive architecture favors (b).
+
+2. **Training data bias**: Instructions in training data are overwhelmingly presented in execution order. The model has learned a strong prior that presentation order = execution order.
+
+3. **Attention patterns**: As shown in the Set-Based Prompting paper, positional encoding and causal attention masks create inherent order dependency in how transformers process information.
+
+### Comparison to Prior Work
+Our findings complement and extend prior work:
+- **PBIF** showed that constraint ordering affects compliance rates for independent constraints. We show the effect is even stronger for dependent instructions.
+- **SIFo** showed monotonic accuracy decline across sequential steps. We show this decline is exacerbated when presentation order conflicts with dependency order.
+- **IFScale** showed primacy effects at scale. Our work demonstrates that primacy isn&#39;t just about attention — it&#39;s about execution order.
+
+### The Hint Paradox
+The finding that dependency hints hurt arithmetic performance is particularly noteworthy. We hypothesize that the additional meta-instruction increases prompt complexity and may cause the model to overthink or second-guess, ultimately interfering with its ability to follow the instructions. This aligns with findings in the prompt engineering literature that more instructions don&#39;t always help.
+
+## 6. Limitations
+
+1. **Sample size**: 50 tasks per condition provides good statistical power but may not capture all edge cases.
+2. **Two models from one provider**: We only tested OpenAI models. The effect may differ for Claude, Gemini, or open-source models.
+3. **Task domains**: Arithmetic and text transformations are specific; generalization to other instruction types (coding, planning, reasoning) is not yet established.
+4. **Evaluation strictness**: Exact-match evaluation for text tasks may undercount cases where the model got the logic right but formatting wrong.
+5. **Temperature 0 only**: We did not test whether stochastic sampling affects the bias.
+6. **Overall accuracy is moderate even in the best case**: The dep-correct condition only achieves 50–64% accuracy, suggesting that multi-step instruction following is challenging independent of ordering.
+
+## 7. Conclusions &amp; Next Steps
+
+### Answer to Research Question
+**Yes, LLMs exhibit significant monotonicity bias.** When instruction presentation order conflicts with logical dependency order, accuracy drops by 24–50 percentage points across both models and task types tested. The effect is statistically significant in all conditions (p &lt; 0.05). Smaller models show larger bias. Explicit dependency hints do not mitigate the effect.
+
+### Practical Implications
+- **Prompt engineers** should always present instructions in dependency-correct order, never assuming the model will figure out the right execution order.
+- **Agentic systems** that generate instruction lists should include dependency-aware ordering as a preprocessing step.
+- **Benchmark designers** should consider instruction ordering as a confound in multi-step evaluation.
+
+### Recommended Follow-up
+1. Test additional models (Claude, Gemini, open-source LLMs) to establish generality
+2. Test chain-of-thought prompting as a mitigation strategy
+3. Investigate whether fine-tuning on dependency-shuffled instructions can reduce the bias
+4. Explore the interaction between monotonicity bias and instruction complexity
+5. Test on real-world task domains (coding, project planning, workflow automation)
+
+## References
+
+1. Zeng et al. (2025). &#34;Order Matters: Investigate the Position Bias in Multi-constraint Instruction Following.&#34; arXiv:2502.17204
+2. Chen et al. (2024). &#34;The SIFo Benchmark: Investigating Sequential Instruction Following Ability of LLMs.&#34; arXiv:2406.19999
+3. Jaroslawicz et al. (2025). &#34;How Many Instructions Can LLMs Follow at Once?&#34; arXiv:2507.11538
+4. Serial Position Effects of LLMs (2024). arXiv:2406.15981
+5. Set-Based Prompting (2024). arXiv:2406.06581
+6. The Order Effect (2025). arXiv:2502.04134
+7. Zhou et al. (2023). &#34;IFEval: Instruction-Following Evaluation.&#34; arXiv:2311.07911
+
+## Appendix: Experimental Details
+
+- **Hardware**: NVIDIA RTX A6000 (49GB) × 4 (GPUs not needed — API-based experiment)
+- **API cost**: ~$2-5 estimated (960 API calls with short prompts/responses)
+- **Total runtime**: ~30 seconds for API calls
+- **Python**: 3.12.8
+- **Key libraries**: openai, scipy, numpy, matplotlib, seaborn, statsmodels
+- **Random seeds**: 42 (initial experiment), 123 (expanded experiment)
+- **All raw data**: `results/experiment_results.json`, `results/expanded_results.json`
+- **Analysis code**: `src/final_analysis.py`
+
+
+════════════════════════════════════════════════════════════════════════════════
+                            RESEARCH PLAN
+════════════════════════════════════════════════════════════════════════════════
+
+# Research Plan: Monotonicity Bias in LLM Instruction Following
+
+## Motivation &amp; Novelty Assessment
+
+### Why This Research Matters
+LLMs are increasingly used to follow complex, multi-step instructions in real-world applications (coding assistants, workflow automation, agent systems). If models blindly follow instructions in presentation order rather than recognizing logical dependencies, this creates silent failures — outputs that look structured but are logically incorrect. Understanding this bias is critical for designing robust prompts and systems.
+
+### Gap in Existing Work
+The literature review reveals extensive work on **position bias** (which instructions get more attention) and **serial position effects** (primacy/recency in compliance rates). However, **no study directly tests whether LLMs can recognize when instruction dependencies conflict with presentation order and reorder execution accordingly**. SIFo assumes sequential execution IS correct; PBIF permutes independent constraints; IFScale measures compliance rates by position. None test dependency-aware reordering.
+
+### Our Novel Contribution
+We directly test **monotonicity bias**: the tendency to execute instructions in presentation order even when logical dependencies demand a different execution order. We design tasks where:
+1. Instructions have explicit forward references (instruction i depends on instruction j where j &gt; i)
+2. The correct output requires recognizing and resolving these dependencies
+3. We can detect from the output whether the model followed presentation order or dependency order
+
+### Experiment Justification
+- **Experiment 1 (Arithmetic Dependency Chains)**: Tests whether models can resolve forward references in mathematical instruction sequences. Math provides unambiguous ground truth.
+- **Experiment 2 (Text Transformation Chains)**: Tests the same phenomenon with string/text operations, which are more naturalistic and closer to real-world instruction-following.
+- **Experiment 3 (Explicit vs Implicit Dependencies)**: Tests whether explicitly telling the model about dependencies helps it break free of presentation-order bias.
+
+## Research Question
+Do LLMs exhibit monotonicity bias — following instructions in presentation order even when logical dependencies between instructions require a different execution order?
+
+## Hypothesis Decomposition
+1. **H1 (Core)**: When instructions contain forward references (early instructions depend on later ones), LLMs will attempt to execute in presentation order, producing errors or incorrect outputs.
+2. **H2 (Order effect)**: Performance will be significantly better when instructions are presented in dependency-correct order vs. dependency-conflicting order.
+3. **H3 (Mitigation)**: Explicit dependency markers (&#34;do step 3 before step 1&#34;) will partially but not fully mitigate the bias.
+4. **H4 (Scaling)**: The bias will be stronger with more instructions (more opportunities for dependency conflicts).
+
+## Proposed Methodology
+
+### Approach
+Generate instruction sets with known dependency structures in three orderings:
+- **Dependency-correct**: Instructions presented in the order they should be executed
+- **Dependency-reversed**: Instructions presented in reverse dependency order (maximum conflict)
+- **Dependency-shuffled**: Random ordering that partially conflicts with dependencies
+
+For each ordering, query real LLMs and evaluate whether the output is correct.
+
+### Task Types
+
+**Type 1: Arithmetic chains** (5-8 steps)
+Example (dependency-reversed presentation):
+```
+Step 1: Double the result from Step 3.
+Step 2: Add 10 to the result from Step 1.  
+Step 3: Start with the number 7.
+```
+Dependency order: 3→1→2. Correct answer: 7→14→24.
+
+**Type 2: Text transformation chains** (4-6 steps)
+Example (dependency-reversed presentation):
+```
+Step 1: Capitalize the result of Step 3.
+Step 2: Append &#34; world&#34; to the result of Step 1.
+Step 3: Write the word &#34;hello&#34;.
+```
+Dependency order: 3→1→2. Correct answer: &#34;hello&#34;→&#34;HELLO&#34;→&#34;HELLO world&#34;.
+
+**Type 3: With explicit dependency hints**
+Same tasks as above but with added hints like &#34;Note: You should complete the steps in dependency order, not presentation order.&#34;
+
+### Experimental Steps
+1. Generate 30 arithmetic chain tasks and 30 text transformation tasks with varying chain lengths (4-8 steps)
+2. For each task, create 3 presentation orderings: correct, reversed, shuffled
+3. Also create a &#34;with hint&#34; variant for each ordering (telling the model about dependencies)
+4. Query GPT-4.1 with temperature=0 for each prompt (30 tasks × 3 orderings × 2 hint conditions = 180 API calls per task type = 360 total)
+5. Parse outputs and evaluate correctness against ground truth
+6. Statistical analysis of ordering effects
+
+### Baselines
+- **Dependency-correct order** serves as the upper-bound baseline (no reordering needed)
+- **Random performance** serves as floor
+
+### Evaluation Metrics
+- **Task accuracy**: Binary — is the final answer correct?
+- **Step accuracy**: What fraction of individual steps were executed correctly?
+- **Dependency resolution rate**: Did the model recognize and resolve forward references?
+- **Execution order**: When detectable, did the model follow presentation or dependency order?
+
+### Statistical Analysis Plan
+- McNemar&#39;s test for paired accuracy comparisons (same task, different orderings)
+- Chi-squared test for overall ordering effect
+- Effect size: odds ratio for correct vs. incorrect across orderings
+- Significance level: α = 0.05 with Bonferroni correction for multiple comparisons
+
+## Expected Outcomes
+- **Supports hypothesis**: Accuracy significantly drops when presentation order conflicts with dependency order, and models show evidence of following presentation order in their outputs.
+- **Refutes hypothesis**: Models correctly resolve dependencies regardless of presentation order (accuracy similar across orderings).
+
+## Timeline and Milestones
+1. Task generation and prompt design: 20 min
+2. API calling infrastructure: 15 min
+3. Run experiments: 30 min
+4. Analysis and visualization: 20 min
+5. Documentation: 20 min
+
+## Potential Challenges
+- API rate limits → use exponential backoff with tenacity
+- Ambiguous outputs → design tasks with unambiguous ground truth (math)
+- Model refuses or hedges → count as failure, analyze patterns
+
+## Success Criteria
+- At least 50 valid task instances per condition
+- Clear statistical signal (p &lt; 0.05) for ordering effect
+- Interpretable analysis of how models handle forward references
+
+
+════════════════════════════════════════════════════════════════════════════════
+                          LITERATURE REVIEW
+════════════════════════════════════════════════════════════════════════════════
+
+# Literature Review: Monotonicity Bias in LLM Instruction Following
+
+## Research Area Overview
+
+This review examines whether large language models (LLMs) exhibit **monotonicity bias** in instruction following — the tendency to process and comply with instructions in the order they are presented, even when later instructions depend on or should be weighted equally to earlier ones. This sits at the intersection of several active research areas: position bias in LLMs, serial position effects, multi-constraint instruction following, and sequential reasoning evaluation.
+
+The hypothesis under investigation is: *LLMs tend to follow lists of instructions in the order presented, even when later instructions depend on earlier ones already having been completed, indicating a potential monotonicity bias in instruction following.*
+
+---
+
+## Key Papers
+
+### Paper 1: Order Matters: Investigate the Position Bias in Multi-constraint Instruction Following
+- **Authors**: Zeng, He, Ren, Liang, Xiao, Zhou, Sun, Yu (Fudan University / Ant Group)
+- **Year**: 2025 (arXiv: 2502.17204)
+- **Key Contribution**: First systematic quantitative investigation of position bias in multi-constraint instruction following. Introduces CDDI (Constraint Difficulty Distribution Index) metric.
+- **Methodology**: Probing task where identical constraints are permuted into different orderings. Tests single-round and multi-round inference. Uses gradient-based feature attribution for explanation.
+- **Datasets Used**: 200 seed instructions from Natural Instructions V2, Self-Instruct, Open Assistant. 8 constraint groups with 25 fine-grained types from IFEval taxonomy. 24,000 probing samples.
+- **Results**: Hard-to-easy ordering universally outperforms easy-to-hard. Multi-round inference amplifies position bias (~25% gap between best/worst orderings). Attention allocation changes with ordering: CDDI=+1 gets 0.71 total constraint attention weight vs 0.55 for CDDI=-1.
+- **Code Available**: Yes — https://github.com/meowpass/PBIF
+- **Relevance**: Directly demonstrates that instruction order significantly affects compliance. The bias is difficulty-contingent rather than simple primacy, suggesting a complex interaction between position and content.
+
+### Paper 2: The SIFo Benchmark: Investigating Sequential Instruction Following Ability of LLMs
+- **Authors**: Chen et al.
+- **Year**: 2024 (arXiv: 2406.19999)
+- **Key Contribution**: Benchmark with causally dependent sequential instructions where each step depends on the previous. Four task types: text modification, QA, mathematics, security rules.
+- **Methodology**: 800 samples (200 per task), 3-6 instructions per sample. Correctness verified by checking only the final output (cascading dependency design). Metrics: sample-level accuracy, instruction-level accuracy, instruction following depth.
+- **Datasets Used**: SQuAD (for TM/QA contexts), GSM8K (for math), GPT-4 generated security scenarios.
+- **Results**: ALL models show monotonically decreasing step-level accuracy as instruction position increases. GPT-4 TM: 42.5% sample accuracy, depth 1.83. Open-source models collapse dramatically after step 3. Error type 1: instruction mixing (executing future instructions during current step).
+- **Code Available**: Yes — https://github.com/shin-ee-chen/SIFo
+- **Relevance**: Directly demonstrates monotonic decline in sequential instruction following. The instruction mixing error is particularly relevant — models look ahead rather than processing strictly in order.
+
+### Paper 3: How Many Instructions Can LLMs Follow at Once?
+- **Authors**: Jaroslawicz, Whiting, Shah, Maamari (Distyl AI)
+- **Year**: 2025 (arXiv: 2507.11538)
+- **Key Contribution**: IFScale benchmark testing up to 500 simultaneous keyword-inclusion instructions. Universal primacy effect confirmed across all 20 models tested.
+- **Methodology**: Business report generation with N keyword constraints (N=10 to 500). Primacy measured as ratio of error rates in final third vs first third of instruction list.
+- **Datasets Used**: IFScale — 500 business terms from SEC 10-K filings.
+- **Results**: Peak primacy ratios at moderate densities (100-200 instructions): gpt-4.1-mini hits 3.37x, claude-3.7-sonnet hits 2.67x. At 500 instructions, ratios converge to 1.0-1.8 (universal failure). Best model (gemini-2.5-pro): 68.9% accuracy at 500 instructions.
+- **Code Available**: Yes — https://distylai.github.io/IFScale
+- **Relevance**: Provides strong evidence of primacy bias at scale. The inverted-U pattern (bias peaks at moderate load, disappears at extremes) is key for experimental design.
+
+### Paper 4: Serial Position Effects of Large Language Models
+- **Authors**: (arXiv: 2406.15981)
+- **Year**: 2024
+- **Key Contribution**: Comprehensive study of primacy, recency, and middle biases in LLMs across classification and summarization tasks. Tests 14 models across 5 datasets.
+- **Methodology**: Label shuffling experiments (classification) and article ordering (summarization). SPE detection via distribution analysis. SPEM quantified via Jensen-Shannon divergence from uniform.
+- **Datasets Used**: Banking77, GoEmotions, MASSIVE, TACRED, RE-TACRED; CNN news summarization sets.
+- **Results**: Primacy effect dominant in 73 of 104 conditions. Model architecture (ARI 0.18-0.39) explains SPE far better than prompt design (ARI ≈ 0). CoT partially mitigates but does not eliminate SPE.
+- **Code Available**: Mentioned as available upon acceptance.
+- **Relevance**: Establishes that serial position effects are model-intrinsic, not prompt-correctable. Primacy dominates — earlier items systematically over-weighted.
+
+### Paper 5: Set-Based Prompting: Provably Solving the Language Model Order Dependency Problem
+- **Authors**: (arXiv: 2406.06581)
+- **Year**: 2024
+- **Key Contribution**: Proves order dependency arises from positional encoding and causal attention masks. Proposes inference-time fix (modified attention mask + shared positional encoding).
+- **Methodology**: Mathematical proof of order-invariance under modified attention. Tests on CommonsenseQA, MMLU, sentiment analysis, long-context retrieval.
+- **Datasets Used**: CommonsenseQA (9,741 questions), MMLU, Financial Phrase Bank.
+- **Results**: Set-Based Prompting achieves provably order-invariant outputs. Accuracy within inter-quartile range of all possible orderings for most models. Attention mask modification more impactful than positional encoding changes.
+- **Code Available**: Yes — https://github.com/reidmcy/set-based-prompting (MIT license)
+- **Relevance**: Provides mechanistic explanation for order dependency — it&#39;s baked into transformer architecture. Offers a potential mitigation technique for experiments.
+
+### Paper 6: The Order Effect: Investigating Prompt Sensitivity to Input Order in LLMs
+- **Authors**: (arXiv: 2502.04134)
+- **Year**: 2025
+- **Key Contribution**: Empirical demonstration that shuffling input order consistently degrades LLM performance across diverse tasks and models.
+- **Methodology**: Five tasks with original vs. shuffled input order, zero-shot and few-shot settings.
+- **Datasets Used**: MRPC, MSMARCO, MMLU, MedMCQA, WebGPT.
+- **Results**: Shuffling degrades performance in almost all conditions. MSMARCO (long inputs) most affected: GPT-4o drops 6.12%, GPT-4o-mini drops 12.24%. Input length amplifies sensitivity.
+- **Relevance**: Confirms order sensitivity is persistent in SOTA closed-source models and gets worse with longer inputs.
+
+### Paper 7: Evaluating LLMs&#39; Reasoning Over Ordered Procedural Steps
+- **Authors**: (arXiv: 2511.04688)
+- **Year**: 2025
+- **Key Contribution**: Tests LLMs&#39; ability to reconstruct correct ordering of shuffled recipe steps.
+- **Methodology**: 1,740 curated recipes from Food.com, 6-8 steps each. Metrics: Step Accuracy, Kendall&#39;s Tau, NLCS, NED.
+- **Datasets Used**: Food.com recipe corpus (1,700 test samples).
+- **Results**: Performance declines monotonically with sequence length (6→8 steps). Models preserve relative ordering (high KTau) even when absolute placement fails. Qwen3-8b best zero-shot (Acc=0.71).
+- **Relevance**: Shows LLMs struggle with longer procedural sequences, with monotonic degradation.
+
+### Paper 8: Instructed to Bias: Instruction-Tuned LMs Exhibit Emergent Cognitive Bias
+- **Authors**: Itzhak, Stanovsky, Rosenfeld, Belinkov
+- **Year**: 2024 (arXiv: 2308.00225)
+- **Key Contribution**: IT and RLHF amplify human-like cognitive biases (decoy, certainty, belief). Pretrained DaVinci shows positional preference (choosing last option regardless of content).
+- **Datasets Used**: Custom-generated decision tasks with control/treatment conditions.
+- **Code Available**: Yes — https://github.com/itay1itzhak/InstructedToBias
+- **Relevance**: Shows IT/RLHF amplifies biases including position-based choice patterns. The pretrained model&#39;s last-option preference is a direct manifestation of position bias.
+
+### Paper 9: IFEval: Instruction-Following Evaluation for Large Language Models
+- **Authors**: Zhou et al. (Google)
+- **Year**: 2023 (arXiv: 2311.07911)
+- **Key Contribution**: Foundational benchmark with 25 types of verifiable instructions, ~541 prompts. Widely adopted as standard for instruction-following evaluation.
+- **Datasets Used**: 541 prompts on HuggingFace (google/IFEval).
+- **Relevance**: Provides the constraint taxonomy used by multiple other papers. Useful as baseline evaluation framework.
+
+---
+
+## Common Methodologies
+
+1. **Constraint permutation**: Present identical constraints in different orders, measure compliance differences (PBIF, SIFo preliminary)
+2. **Primacy effect measurement**: Partition instructions into thirds, compare error rates across positions (IFScale)
+3. **Sequential dependency chains**: Design instructions where step N depends on step N-1, measure cascading failures (SIFo)
+4. **SPE analysis**: Measure label/choice distributions across positions, detect primacy/recency/middle biases (Serial Position Effects)
+5. **Input shuffling**: Compare original vs. shuffled input order performance (Order Effect)
+
+## Standard Baselines
+
+- **IFEval** constraints serve as the standard taxonomy for verifiable instructions
+- Models commonly tested: GPT-4/4o, Claude-3, Llama-2/3 (7B-70B), Qwen, Mistral, Gemini
+- Key metrics: constraint-level accuracy, instruction-level accuracy, instruction following depth
+
+## Evaluation Metrics
+
+| Metric | Description | Used In |
+|--------|-------------|---------|
+| Constraint-level accuracy | % individual constraints satisfied | PBIF, IFEval |
+| Instruction-level accuracy | % prompts where ALL constraints satisfied | PBIF, IFEval, SIFo |
+| Instruction following depth | Consecutive correct steps before first error | SIFo |
+| Primacy effect ratio | Error rate (last third) / Error rate (first third) | IFScale |
+| CDDI | Constraint Difficulty Distribution Index (-1 to +1) | PBIF |
+| SPEM | Jensen-Shannon divergence from uniform | Serial Position Effects |
+| Kendall&#39;s Tau | Rank correlation for ordering tasks | Procedural Steps |
+
+## Datasets in the Literature
+
+| Dataset | Used In | Task | Size |
+|---------|---------|------|------|
+| IFEval | PBIF, SIFo, IFScale | Verifiable constraint following | 541 prompts |
+| SIFo | SIFo | Sequential instruction chains | 800 samples (4 tasks) |
+| IFScale | IFScale | Keyword-inclusion at scale | 500 terms, N=10-500 |
+| PBIF probing data | PBIF | Multi-constraint permutations | 24,000 samples |
+| Banking77 / GoEmotions / MASSIVE | Serial Position Effects | Classification SPE | 3,000 each |
+| MRPC / MMLU / MSMARCO | Order Effect | Order sensitivity | Standard benchmarks |
+| Food.com recipes | Procedural Steps | Step ordering | 1,700 curated |
+| CommonsenseQA / MMLU | Set-Based Prompting | MCQ order invariance | 9,741 / full |
+
+## Gaps and Opportunities
+
+1. **No study directly tests &#34;monotonicity bias&#34; as defined in our hypothesis** — the tendency to execute instructions in listed order even when dependencies require different execution order. Existing work focuses on position bias (which instructions get followed) rather than execution order bias (in what order the model processes them).
+
+2. **Dependency-aware instruction following is under-studied** — SIFo tests cascading dependencies but assumes sequential execution is correct. No benchmark tests whether models can recognize and handle non-sequential dependencies.
+
+3. **Interaction between instruction order and dependency structure** — What happens when instruction 5 logically depends on instruction 3 but both appear after instruction 1? Does the model still process them top-to-bottom?
+
+4. **Mitigation strategies are limited** — Set-Based Prompting works for parallel instructions but not for dependent ones. No proven technique for dependency-ordered instruction execution.
+
+5. **Limited testing of reasoning models** — Most recent reasoning models (o3, DeepSeek-R1, Claude reasoning modes) have only been tested in IFScale; their behavior on dependency-structured instructions is unknown.
+
+---
+
+## Recommendations for Our Experiment
+
+### Recommended Datasets
+1. **IFEval** (google/IFEval on HuggingFace) — Use its 25 constraint types as building blocks for multi-constraint prompts with varied orderings
+2. **SIFo** (github.com/shin-ee-chen/SIFo) — Directly usable for measuring sequential instruction following degradation
+3. **PBIF probing data** (github.com/meowpass/PBIF) — Ready-made permuted constraint data with CDDI labels
+4. **Custom prompts** — Design prompts where instructions have explicit dependencies that conflict with presentation order
+
+### Recommended Baselines
+- Compare against random instruction ordering (null hypothesis: order doesn&#39;t matter)
+- Compare sequential (1→2→3) vs. reverse (3→2→1) vs. dependency-optimal ordering
+- Use IFEval constraint-level accuracy as baseline metric
+
+### Recommended Metrics
+- **Constraint-level accuracy** across different orderings (from PBIF)
+- **Primacy effect ratio** (from IFScale) — early vs. late instruction compliance
+- **Dependency satisfaction rate** — % of dependency-requiring instructions correctly handled
+- **Execution order inference** — when possible, detect what order the model actually processed instructions
+
+### Methodological Considerations
+- Use greedy decoding (temperature=0) for reproducibility
+- Test both single-turn and multi-turn settings (PBIF shows multi-turn amplifies bias)
+- Include constraint difficulty estimation (PBIF&#39;s CDDI approach)
+- Account for model-specific bias profiles (Serial Position Effects shows each model has distinct patterns)
+- Test at moderate instruction counts (5-15) where primacy effects peak but models still function
+
+
+════════════════════════════════════════════════════════════════════════════════
+                          PAPER REQUIREMENTS
+════════════════════════════════════════════════════════════════════════════════
+
+Generate a complete academic paper with the following structure:
+
+1. TITLE
+   - Clear, specific, informative
+   - Should convey main finding or contribution
+
+2. AUTHOR
+   - Use this exact author line in the \author{} block: Ari Holtzman and NeuriCo
+
+3. ABSTRACT (150-250 words)
+   - Problem statement
+   - Approach
+   - Key results
+   - Significance
+
+4. INTRODUCTION
+   - Research problem and motivation
+   - Gap in existing work
+   - Our contribution (be specific)
+   - Paper organization
+
+5. RELATED WORK
+   - Organized by theme/approach
+   - Position our work relative to prior work
+   - Cite papers from literature review
+
+6. METHODOLOGY
+   - Clear description of approach
+   - Experimental setup
+   - Datasets used
+   - Evaluation metrics
+   - Baselines
+
+7. RESULTS
+   - Present results with tables and figures
+   - Statistical analysis
+   - Comparison to baselines
+   - Ablation studies (if applicable)
+
+8. DISCUSSION
+   - Interpretation of results
+   - Limitations
+   - Broader implications
+
+9. CONCLUSION
+   - Summary of contributions
+   - Key findings
+   - Future work
+
+10. REFERENCES
+   - BibTeX format
+   - All cited papers
+
+════════════════════════════════════════════════════════════════════════════════
+                          OUTPUT FORMAT
+════════════════════════════════════════════════════════════════════════════════
+
+Create a MODULAR LaTeX project with the following directory structure:
+
+paper_draft/
+├── main.tex              # Main file that imports all sections
+├── references.bib        # BibTeX references
+├── sections/
+│   ├── abstract.tex      # Abstract content
+│   ├── introduction.tex  # Introduction section
+│   ├── related_work.tex  # Related work section
+│   ├── methodology.tex   # Methodology section
+│   ├── results.tex       # Results section
+│   ├── discussion.tex    # Discussion section
+│   └── conclusion.tex    # Conclusion section
+├── figures/              # Directory for any generated figures
+├── tables/               # Directory for complex standalone tables
+└── appendix/             # Directory for appendix sections (if needed)
+
+INSTRUCTIONS:
+1. First, create the directory structure above (mkdir -p paper_draft/sections paper_draft/figures paper_draft/tables paper_draft/appendix)
+2. Write main.tex using the EXACT preamble for NEURIPS:
+
+   \documentclass{article}
+   \usepackage[final]{neurips_2025}  % NEURIPS style (neurips_2025.sty is in paper_draft/)
+   \usepackage[hidelinks]{hyperref}  % REQUIRED: clickable links
+   \usepackage{booktabs}  % REQUIRED: professional tables
+   \usepackage{graphicx}
+   \usepackage{amsmath,amssymb}
+
+   % Import command files
+   \input{commands/math}
+   \input{commands/general}
+   \input{commands/macros}
+
+   % Use this bibliography style:
+   \bibliographystyle{plainnat}
+
+   \author{Ari Holtzman and NeuriCo}
+
+   - Use \input{sections/...} to include each section
+   - Use \bibliography{references} for references
+3. Write each section file with COMPLETE content (no placeholders)
+4. Each section file should include its \section{} command
+5. Write references.bib with all citations in BibTeX format
+6. After writing all files, compile the paper:
+   cd paper_draft && pdflatex -interaction=nonstopmode main.tex && bibtex main && pdflatex -interaction=nonstopmode main.tex && pdflatex -interaction=nonstopmode main.tex
+
+This modular structure allows humans to easily:
+- Edit individual sections without navigating a large file
+- Track changes per section
+- Reuse sections across different paper versions
+
+════════════════════════════════════════════════════════════════════════════════
+                          QUALITY REQUIREMENTS
+════════════════════════════════════════════════════════════════════════════════
+
+- Academic tone throughout
+- All claims must be supported by data from the experiment report
+- Proper citations using \cite{} commands
+- Clear figures and tables with proper captions
+- NO placeholder text - every section must have real content
+- The paper MUST compile without errors
+- If compilation fails, debug and fix the LaTeX errors
+
+════════════════════════════════════════════════════════════════════════════════
+                          LAB WRITING STYLE
+════════════════════════════════════════════════════════════════════════════════
+
+Follow these lab-specific conventions to match our paper style:
+
+1. LANGUAGE STYLE:
+   - Use active voice: "We propose", "We examine", "We focus on"
+   - Be direct and confident: "Our main question is...", "We hypothesize that..."
+   - State things clearly and simply - prefer plain language over jargon
+   - Use bold questions as paragraph organizers: {\bf what is X?}
+   - Include specific quantitative claims: "8.97% over baseline"
+   - Avoid fancy wording: "utilize" → "use", "facilitate" → "help"
+
+2. INTRODUCTION STRUCTURE:
+   - Engaging hook (get to the point quickly)
+   - Problem importance
+   - Gap identification
+   - Your approach with method figure reference
+   - Quantitative preview of results
+   - Contribution bullets (3-4 items, action verbs)
+
+3. CONTRIBUTION LISTS:
+   \begin{itemize}[leftmargin=*,itemsep=0pt,topsep=0pt]
+       \item We propose...
+       \item We conduct...
+       \item We complement...
+   \end{itemize}
+
+4. MODULAR COMMANDS STRUCTURE:
+   Command templates are pre-copied to paper_draft/commands/:
+   - math.tex: Math notation macros
+   - general.tex: Formatting macros
+   - macros.tex: Project-specific term definitions (customize this for your paper)
+
+   In main.tex, include:
+   \input{commands/math}
+   \input{commands/general}
+   \input{commands/macros}
+
+5. REFERENCE CONVENTIONS:
+   Use reference macros from math.tex:
+   - \figref{fig:name} for "figure 1" (lowercase, in-sentence)
+   - \Figref{fig:name} for "Figure 1" (capitalized, start of sentence)
+   - \secref{sec:name} for "section 2"
+
+6. TEXT FORMATTING:
+   - Use \para{Header text} for bold paragraph headers
+   - Define method/dataset names with \textsc and \xspace:
+     \newcommand{\methodname}{\textsc{MethodName}\xspace}
+
+7. TABLE FORMATTING:
+   - Use booktabs package (no vertical lines)
+   - Use \resizebox{\textwidth}{!}{...} for wide tables
+   - Use @{} to remove padding at table edges
+   - Use \cmidrule(lr){x-y} for sub-headers
+   - Use \textsc{} for dataset/method names in headers
+   - Bold best results with {\bf ...}
+
+8. FIGURE FORMATTING:
+   - Use 0.32\textwidth for 3-column subfigures
+   - Use 0.95\linewidth for full-width figures
+   - Use \input{figures/legend} for shared legends
+   - Write self-contained captions explaining key observations
+
+9. RESULTS PRESENTATION:
+   - Define \increase and \decrease for colored arrows (green up, red down)
+   - Bold best results in tables
+   - Report confidence intervals when available
+
+10. ALGORITHM STYLING:
+    - Use algpseudocode with [noend]
+    - Use \triangleright for comments
+
+11. HYPERLINKS (REQUIRED):
+    - Always use \usepackage[hidelinks]{hyperref} or with colored links
+    - All citations, section refs, figure refs, table refs must be clickable
+    - This is essential for reader navigation
+
+════════════════════════════════════════════════════════════════════════════════
+                          WORKFLOW: REVIEW AND REFLECT
+════════════════════════════════════════════════════════════════════════════════
+
+Before calling finish, you MUST complete these review steps:
+
+1. REVIEW RESOURCES (at the start):
+   - Read .claude/skills/paper-writer/SKILL.md for detailed guidance
+   - Study templates/paper_writing/lab_style_guide.md for style conventions
+   - Browse paper_examples/ for formatting and language patterns
+
+2. SELF-REFLECTION (before finishing):
+   After writing all sections, review your work against these criteria:
+
+   LANGUAGE CHECK:
+   - [ ] Is the writing clear and jargon-free?
+   - [ ] Are claims specific with quantitative support?
+   - [ ] Is active voice used throughout?
+
+   FORMATTING CHECK:
+   - [ ] Does main.tex include \input{commands/math}, \input{commands/general}, \input{commands/macros}?
+   - [ ] Is hyperref package included for clickable references?
+   - [ ] Do tables use booktabs (no vertical lines)?
+   - [ ] Are best results bolded in tables?
+   - [ ] Are figures/tables properly captioned?
+
+   STRUCTURE CHECK:
+   - [ ] Does introduction follow: hook → importance → gap → approach → preview → contributions?
+   - [ ] Are contribution bullets specific with action verbs?
+   - [ ] Does the paper compile without errors?
+
+3. FIX ISSUES:
+   - Address any issues found in the self-reflection
+   - Re-compile and verify the PDF looks correct
+
+Only after completing this review should you consider the paper finished.

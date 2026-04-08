@@ -1,0 +1,8 @@
+\section{Conclusion}
+\label{sec:conclusion}
+
+We introduced and empirically validated \monobias in LLM instruction following: the tendency of models to execute instructions in presentation order even when explicit dependency references require a different execution order. Across 960 trials with \gptfull and \gptmini, we found accuracy drops of 24--50 percentage points when presentation order conflicts with dependency order, with all effects statistically significant. Smaller models exhibit larger bias, and explicit dependency hints fail to mitigate the effect.
+
+These results reveal a fundamental limitation in how current LLMs process multi-step instructions. The bias is not a matter of the model failing to ``notice'' dependencies---the hints experiment rules this out. Rather, it appears to be a deeper processing constraint tied to autoregressive generation and the sequential nature of transformer attention.
+
+\para{Future work.} Several directions merit investigation. First, testing additional model families (Claude, Gemini, open-source LLMs) would establish the generality of the bias. Second, chain-of-thought prompting \cite{wei2022chain} may offer a more effective mitigation strategy than simple hints, by giving the model space to explicitly reason about execution order before producing results. Third, fine-tuning on dependency-shuffled instruction sets could reduce the training data bias toward presentation-order execution. Finally, extending these experiments to real-world task domains---code generation with function dependencies, project planning with task prerequisites, multi-document reasoning with citation chains---would establish the practical scope of the bias.

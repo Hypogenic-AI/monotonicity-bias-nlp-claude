@@ -1,0 +1,46 @@
+[
+  {
+    "model": "gpt-4.1-mini",
+    "task_type": "arithmetic",
+    "acc_dep_correct": 0.5,
+    "acc_reversed": 0.2,
+    "acc_shuffled": 0.22,
+    "mcnemar_p": 0.0014896392822265625,
+    "chi2": 13.23160535117057,
+    "chi2_p": 0.0013390395502090745,
+    "cramers_v": 0.2970028658803432
+  },
+  {
+    "model": "gpt-4.1-mini",
+    "task_type": "text",
+    "acc_dep_correct": 0.62,
+    "acc_reversed": 0.12,
+    "acc_shuffled": 0.3,
+    "mcnemar_p": 5.960464477539063e-08,
+    "chi2": 28.316326530612244,
+    "chi2_p": 7.098847065014923e-07,
+    "cramers_v": 0.4344830378784442
+  },
+  {
+    "model": "gpt-4.1",
+    "task_type": "arithmetic",
+    "acc_dep_correct": 0.56,
+    "acc_reversed": 0.3,
+    "acc_shuffled": 0.26,
+    "mcnemar_p": 0.0009765625,
+    "chi2": 11.341185410334344,
+    "chi2_p": 0.003445822314035162,
+    "cramers_v": 0.27496891230748666
+  },
+  {
+    "model": "gpt-4.1",
+    "task_type": "text",
+    "acc_dep_correct": 0.64,
+    "acc_reversed": 0.4,
+    "acc_shuffled": 0.38,
+    "mcnemar_p": 0.007537841796875,
+    "chi2": 8.397218755571403,
+    "chi2_p": 0.01501644450889314,
+    "cramers_v": 0.2366040117379163
+  }
+]

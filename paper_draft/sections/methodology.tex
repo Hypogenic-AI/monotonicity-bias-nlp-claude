@@ -1,0 +1,69 @@
+\section{Methodology}
+\label{sec:method}
+
+We design controlled experiments to measure whether LLMs execute instructions in presentation order or dependency order when the two conflict.
+
+\subsection{Task Design}
+\label{sec:tasks}
+
+We construct instruction sets with known dependency chains and present them in three orderings:
+
+\begin{itemize}[leftmargin=*,itemsep=2pt,topsep=2pt]
+    \item \textbf{\depcorrect}: Instructions presented in the order they should be executed (baseline).
+    \item \textbf{\reversed}: Instructions presented in reverse dependency order (maximum conflict).
+    \item \textbf{\shuffled}: Random permutation of instructions (partial conflict).
+\end{itemize}
+
+For dependency-conflicting orderings, each instruction explicitly references the step it depends on (\eg ``Add 5 to the result of Step~4''), so the model has all information needed to determine the correct execution order.
+
+\para{Arithmetic chains.} Each task consists of 4--7 sequential arithmetic operations starting from a seed number. Each step depends on the result of the previous step in the dependency chain. For example, a reversed-order presentation might read:
+
+\vspace{4pt}
+\noindent\fbox{\parbox{0.95\linewidth}{\small
+\texttt{Step 1:} Add 3 to the result of Step 2.\\
+\texttt{Step 2:} Add 5 to the result of Step 3.\\
+\texttt{Step 3:} Multiply the result of Step 4 by 6.\\
+\texttt{Step 4:} Start with the number 2.
+}}
+\vspace{4pt}
+
+\noindent The correct execution order is $4 \to 3 \to 2 \to 1$, yielding $2 \to 12 \to 17 \to 20$. A model following presentation order would attempt Step~1 first without knowing the result of Step~2, producing an incorrect answer.
+
+\para{Text transformation chains.} Each task consists of 4--7 sequential string operations (uppercase, reverse, append, prepend, etc.) starting from a seed text. The dependency structure mirrors the arithmetic tasks but uses string manipulations, which are harder to verify mentally and more representative of real-world instruction following.
+
+\subsection{Models}
+\label{sec:models}
+
+We evaluate two models from the GPT-4.1 family:
+
+\begin{itemize}[leftmargin=*,itemsep=2pt,topsep=2pt]
+    \item \textbf{\gptfull} (OpenAI, 2025): A state-of-the-art instruction-following model.
+    \item \textbf{\gptmini} (OpenAI, 2025): A smaller, faster variant of the same architecture.
+\end{itemize}
+
+\noindent Both models are accessed through the OpenAI API with temperature~$= 0$ (deterministic decoding) and a maximum of 256 output tokens. The system prompt is: \emph{``You are a precise instruction-following assistant. Follow instructions exactly and give concise answers.''}
+
+\subsection{Experimental Design}
+\label{sec:design}
+
+We conduct two experiments:
+
+\para{Experiment 1: Expanded evaluation.} We generate 50 arithmetic and 50 text transformation tasks, each presented in all three orderings to both models: $100 \text{ tasks} \times 3 \text{ orderings} \times 2 \text{ models} = 600 \text{ trials}$.
+
+\para{Experiment 2: Hint effectiveness.} We test whether explicitly instructing the model to reorder based on dependencies can mitigate the bias. We generate 30 arithmetic and 30 text tasks, each presented in three orderings under two conditions (no hint vs.\ hint) to \gptfull: $60 \text{ tasks} \times 3 \text{ orderings} \times 2 \text{ conditions} = 360 \text{ trials}$.
+
+The hint reads: \emph{``Read all steps first, identify dependencies between steps, and execute them in dependency order rather than presentation order.''}
+
+The total experiment comprises 960 API calls.
+
+\subsection{Evaluation}
+\label{sec:eval}
+
+\para{Arithmetic tasks.} We extract all numbers from the model's response and check whether the ground-truth answer appears among them. Ground truth is computed deterministically from the seed number and operation chain.
+
+\para{Text tasks.} We perform exact string matching after normalizing quotes and whitespace. This is a strict criterion that may undercount cases where the model applied the correct logic but produced minor formatting differences.
+
+\subsection{Statistical Analysis}
+\label{sec:stats}
+
+We use McNemar's test for paired within-task comparisons (same task in different orderings) and the chi-squared test for overall ordering effects across conditions. We report Cram\'{e}r's $V$ as a measure of effect size. All tests use a significance level of $\alpha = 0.05$.

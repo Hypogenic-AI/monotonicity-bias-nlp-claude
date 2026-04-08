@@ -1,0 +1,53 @@
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Interpretation}
+
+Our results strongly support the monotonicity bias hypothesis. LLMs show a robust preference for executing instructions in presentation order, even when explicit step references provide all information needed to determine the correct dependency order. The bias manifests consistently across two models, two task types, and three ordering conditions.
+
+\para{Why does this happen?} We identify three likely contributing mechanisms:
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt,topsep=2pt]
+    \item \textbf{Autoregressive generation.} LLMs generate text left-to-right. When Step~1 references ``the result of Step~4,'' the model must either skip ahead and compute Step~4 first or proceed without that result. The autoregressive architecture strongly favors the latter, as the model cannot ``look ahead'' in its own generation.
+
+    \item \textbf{Training data bias.} Instructions in training data are overwhelmingly presented in execution order. The model has learned a strong prior that presentation order equals execution order, making it difficult to override this default even when dependency references indicate otherwise.
+
+    \item \textbf{Attention patterns.} \citet{setbased2024} show that positional encoding and causal attention masks create inherent order dependency in how transformers process information. Earlier tokens systematically influence the processing of later tokens more than the reverse, creating a structural bias toward processing in presentation order.
+\end{enumerate}
+
+\subsection{Relationship to Prior Work}
+
+Our findings complement and extend the prior literature in several ways. \citet{zeng2025order} show that constraint \emph{ordering} affects compliance rates for \emph{independent} constraints. We demonstrate that the effect is even stronger for \emph{dependent} instructions where ordering determines correctness. \citet{chen2024sifo} show monotonic accuracy decline across sequential steps; we show this decline is exacerbated when presentation order conflicts with dependency order. \citet{jaroslawicz2025ifscale} demonstrate primacy effects at scale; our work shows that primacy is not just about attention allocation---it fundamentally determines execution order.
+
+\subsection{The Hint Paradox}
+
+The finding that dependency hints hurt arithmetic performance (\tabref{tab:hints}) is particularly noteworthy. We hypothesize that the additional meta-instruction increases prompt complexity, causing the model to allocate processing capacity to the meta-task (reasoning about dependencies) at the expense of the object-level task (computing arithmetic). This aligns with observations in the prompt engineering literature that adding instructions can degrade performance when models have limited capacity to juggle multiple objectives \cite{wei2022chain}.
+
+An alternative explanation is that the hint triggers an explicit reasoning mode that interferes with the model's implicit arithmetic processing. Without the hint, the model may partially resolve some dependencies through pattern matching; with the hint, it may attempt a more systematic but ultimately less reliable approach.
+
+\subsection{Practical Implications}
+
+Our findings have direct implications for practitioners:
+
+\begin{itemize}[leftmargin=*,itemsep=2pt,topsep=2pt]
+    \item \textbf{Prompt engineers} should always present instructions in dependency-correct order. Assuming the model will figure out the right execution order is not safe.
+    \item \textbf{Agentic system designers} should include dependency-aware instruction ordering as a preprocessing step. When generating multi-step plans, the system should topologically sort instructions by their dependency graph before presenting them to the LLM.
+    \item \textbf{Benchmark designers} should consider instruction ordering as a confound in multi-step evaluations. Presenting instructions in dependency-correct order inflates accuracy relative to realistic conditions where ordering may not be optimal.
+\end{itemize}
+
+\subsection{Limitations}
+\label{sec:limitations}
+
+We acknowledge several limitations.
+
+\para{Model coverage.} We test two models from the same provider (OpenAI). The bias may manifest differently in models from other providers (Anthropic, Google) or in open-source models. Testing across a broader range of architectures and training procedures is needed to establish generality.
+
+\para{Task domains.} Arithmetic and text transformations are specific and relatively simple. Generalization to other instruction types---coding, planning, multi-document reasoning---remains to be established.
+
+\para{Baseline accuracy.} Even in the best case (dependency-correct ordering), accuracy reaches only 50--64\%. This indicates that multi-step instruction following is inherently challenging, and our results measure a bias \emph{on top of} this baseline difficulty.
+
+\para{Evaluation strictness.} Our exact-match evaluation for text tasks may undercount cases where the model applied correct logic but produced minor formatting differences. A more lenient evaluation could yield higher absolute accuracies but is unlikely to change the relative ordering effects.
+
+\para{Sampling.} We use temperature~0 (greedy decoding) throughout. Stochastic sampling might produce different results, potentially allowing the model to explore alternative execution orders across samples.
+
+\para{Sample size.} While 50 tasks per condition provides adequate statistical power (all main effects are significant), larger sample sizes would enable more fine-grained analyses of interaction effects between chain length, task type, and ordering.

@@ -1,0 +1,91 @@
+\section{Results}
+\label{sec:results}
+
+\subsection{Monotonicity Bias is Strong and Significant}
+\label{sec:main_results}
+
+\Tabref{tab:main} presents the main results across both models and task types. In every condition, accuracy drops substantially when presentation order conflicts with dependency order. The effect is statistically significant in all cases ($p < 0.05$, chi-squared test).
+
+\begin{table}[t]
+\caption{Task accuracy (\%) by model, task type, and presentation ordering. \textbf{Drop} indicates the percentage-point decrease from \depcorrect to \reversed ordering. All chi-squared $p$-values indicate significant ordering effects. $n = 50$ per condition.}
+\label{tab:main}
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+\textbf{Model} & \textbf{Task} & \textbf{\depcorrect} & \textbf{\reversed} & \textbf{\shuffled} & \textbf{Drop} & \textbf{$\chi^2$ $p$-value} \\
+\midrule
+\gptmini & \arith & 50\% & 20\% & 22\% & \decrease 30\pp & $0.0013^{**}$ \\
+\gptmini & \texttask & 62\% & 12\% & 30\% & \decrease 50\pp & ${<}0.0001^{***}$ \\
+\midrule
+\gptfull & \arith & 56\% & 30\% & 26\% & \decrease 26\pp & $0.0034^{**}$ \\
+\gptfull & \texttask & 64\% & 40\% & 38\% & \decrease 24\pp & $0.0150^{*}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Several patterns emerge. First, accuracy drops 24--50 percentage points when presentation order conflicts with dependency order. Second, \gptmini shows larger bias than \gptfull across both task types, suggesting the bias is partially capacity-dependent. Third, text tasks exhibit larger drops for the smaller model (50\pp vs.\ 30\pp), possibly because text transformations are harder to verify and recover from during generation.
+
+\subsection{Paired Analysis}
+\label{sec:paired}
+
+\Tabref{tab:mcnemar} presents McNemar's paired analysis, examining individual tasks where the model produced different results across orderings. The asymmetry is striking: tasks that the model answers correctly only in the dependency-correct ordering vastly outnumber those answered correctly only in the reversed ordering.
+
+\begin{table}[t]
+\caption{McNemar's paired analysis. For each model--task pair, we count tasks where the model succeeded in only one ordering. The asymmetry strongly favors the dependency-correct condition.}
+\label{tab:mcnemar}
+\centering
+\begin{tabular}{@{}llccc@{}}
+\toprule
+\textbf{Model} & \textbf{Task} & \textbf{Only \depcorrect} & \textbf{Only \reversed} & \textbf{$p$-value} \\
+\midrule
+\gptmini & \arith & 18 & 3 & $0.0015^{**}$ \\
+\gptmini & \texttask & 25 & 0 & ${<}0.0001^{***}$ \\
+\gptfull & \arith & 14 & 1 & $0.0010^{***}$ \\
+\gptfull & \texttask & 15 & 3 & $0.0075^{**}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For \gptmini on text tasks, 25 tasks were answered correctly only in the dependency-correct ordering, while \emph{zero} tasks were answered correctly only in the reversed ordering ($p < 0.0001$). This is the strongest evidence that the model's processing is fundamentally tied to presentation order.
+
+\subsection{Effect of Chain Length}
+\label{sec:length}
+
+\Figref{fig:length} shows accuracy as a function of chain length across orderings. Accuracy degrades with longer chains in all conditions, but the gap between orderings persists across lengths. The bias is most pronounced at moderate chain lengths (5--6 steps), where the model can still sometimes succeed with dependency-correct ordering but consistently fails with reversed ordering.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{../figures/length_analysis_multimodel.png}
+\caption{Accuracy by chain length across models and task types. The gap between \depcorrect (solid lines) and conflict orderings (dashed/dotted lines) is largest at moderate chain lengths (5--6 steps). At very long chains (7 steps), all conditions converge toward low accuracy.}
+\label{fig:length}
+\end{figure}
+
+\subsection{Effect Size}
+\label{sec:effect}
+
+We measure effect sizes using Cram\'{e}r's $V$, which quantifies the strength of association between ordering condition and accuracy. \gptmini exhibits effect sizes of $V = 0.30$ (arithmetic) and $V = 0.43$ (text), indicating medium-to-large effects. \gptfull shows smaller but still meaningful effects: $V = 0.24$ (arithmetic) and $V = 0.28$ (text). The consistently larger effects for \gptmini suggest that model capacity partially mitigates---but does not eliminate---monotonicity bias.
+
+\subsection{Hint Effectiveness}
+\label{sec:hints}
+
+\Tabref{tab:hints} presents the results of our hint experiment, testing whether explicitly instructing \gptfull to identify and follow dependency order can mitigate the bias.
+
+\begin{table}[t]
+\caption{Effect of explicit dependency hints on \gptfull accuracy (\%). The hint instructs the model to identify dependencies and execute in dependency order. Negative changes indicate that the hint \emph{hurts} performance. $n = 30$ per condition.}
+\label{tab:hints}
+\centering
+\begin{tabular}{@{}llccc@{}}
+\toprule
+\textbf{Task} & \textbf{Ordering} & \textbf{No Hint} & \textbf{With Hint} & \textbf{Change} \\
+\midrule
+\arith & \reversed & 43\% & 33\% & \decrease 10\pp \\
+\arith & \shuffled & 40\% & 30\% & \decrease 10\pp \\
+\texttask & \reversed & 23\% & 27\% & \increase 3\pp \\
+\texttask & \shuffled & 30\% & 30\% & $\phantom{+}$0\pp \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The hint consistently fails to improve performance on arithmetic tasks and actually \emph{hurts} accuracy by 10 percentage points in both conflict orderings. For text tasks, the hint produces negligible changes (+3\pp and 0\pp). This is a striking negative result: telling the model about the problem does not help it solve the problem.

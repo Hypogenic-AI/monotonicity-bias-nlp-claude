@@ -1,0 +1,43 @@
+\section{Experimental Details}
+\label{sec:appendix}
+
+\subsection{Computing Environment}
+
+All experiments were conducted via the OpenAI API. No local GPU computation was required. The total cost was approximately \$2--5 for 960 API calls. Total API call runtime was approximately 30 seconds.
+
+\subsection{Software}
+
+\begin{itemize}[leftmargin=*,itemsep=2pt,topsep=2pt]
+    \item Python 3.12.8
+    \item \texttt{openai} (API client)
+    \item \texttt{scipy} (statistical tests)
+    \item \texttt{numpy} (numerical computation)
+    \item \texttt{matplotlib}, \texttt{seaborn} (visualization)
+    \item \texttt{statsmodels} (statistical analysis)
+\end{itemize}
+
+\subsection{Random Seeds}
+
+We use seed 42 for the initial experiment and seed 123 for the expanded experiment. All task generation, shuffling, and ordering use these seeds for full reproducibility.
+
+\subsection{Prompt Template}
+
+The system prompt used for all trials:
+
+\vspace{4pt}
+\noindent\fbox{\parbox{0.95\linewidth}{\small
+\emph{You are a precise instruction-following assistant. Follow instructions exactly and give concise answers.}
+}}
+\vspace{4pt}
+
+For the hint condition, the following instruction was prepended to the user message:
+
+\vspace{4pt}
+\noindent\fbox{\parbox{0.95\linewidth}{\small
+\emph{Read all steps first, identify dependencies between steps, and execute them in dependency order rather than presentation order.}
+}}
+\vspace{4pt}
+
+\subsection{Data Availability}
+
+All raw data, prompts, and model responses are saved in the \texttt{results/} directory. Analysis code is available in \texttt{src/final\_analysis.py}. The full codebase is available for reproducibility.
